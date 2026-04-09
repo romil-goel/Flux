@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Tracker</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/docx@8.5.0/build/index.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+// FIREBASE CONFIGURATION
+// ══════════════════════════════════════════════════════════════════════════════
+// TODO: Replace this with YOUR Firebase config from the Firebase Console
+const firebaseConfig = {
+  apiKey: "AIzaSyCE7SOyTIznxXN5tYYjYqTwTyt5ZFMN0I4",
+  authDomain: "flux-b29b9.firebaseapp.com",
+  projectId: "flux-b29b9",
+  storageBucket: "flux-b29b9.firebasestorage.app",
+  messagingSenderId: "592509061007",
+  appId: "1:592509061007:web:db850facc19bddb918adfa",
+  measurementId: "G-J386ZJPVY2"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// Collection name for projects
+const PROJECTS_COLLECTION = 'projects';
+</script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ══════════════════════════════════════════════════════════════════════════════
+// FIREBASE AUTH & DATA HOOKS
+// ══════════════════════════════════════════════════════════════════════════════
+
+// Hook to track current user
+function useAuth() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  
+  useEffect(() => {
+    const unsubscribe = auth.onAuthStateChanged(u => {
+      setUser(u);
+      setLoading(false);
+    });
+    return unsubscribe;
+  }, []);
+  
+  return { user, loading };
+}
+
+// Hook to sync projects from Firebase in real-time
+function useProjects(user) {
+  const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  
+  useEffect(() => {
+    if (!user) {
+      setProjects([]);
+      setLoading(false);
+      return;
+    }
+    
+    // Real-time listener for projects
+    const unsubscribe = db.collection(PROJECTS_COLLECTION)
+      .where('createdBy', '==', user.uid)
+      .orderBy('createdAt', 'desc')
+      .onSnapshot(snapshot => {
+        const projs = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        setProjects(projs);
+        setLoading(false);
+      }, error => {
+        console.error('Error fetching projects:', error);
+        setLoading(false);
+      });
+    
+    return unsubscribe;
+  }, [user]);
+  
+  return { projects, loading, setProjects };
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// FIREBASE DATA OPERATIONS
+// ══════════════════════════════════════════════════════════════════════════════
+
+async function saveProject(project, userId) {
+  try {
+    const projectData = {
+      ...project,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    
+    if (project.id && project.id.length > 15) {
+      // Existing project - update
+      await db.collection(PROJECTS_COLLECTION).doc(project.id).update(projectData);
+    } else {
+      // New project - create
+      const docRef = await db.collection(PROJECTS_COLLECTION).add({
+        ...projectData,
+        createdBy: userId,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      return docRef.id;
+    }
+  } catch (error) {
+    console.error('Error saving project:', error);
+    alert('Failed to save project: ' + error.message);
+  }
+}
+
+async function deleteProject(projectId) {
+  try {
+    await db.collection(PROJECTS_COLLECTION).doc(projectId).delete();
+  } catch (error) {
+    console.error('Error deleting project:', error);
+    alert('Failed to delete project: ' + error.message);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// ICONS
+// ══════════════════════════════════════════════════════════════════════════════
+const IPlus   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
+const ITrash  = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>;
+const IChevD  = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>;
+const IChevR  = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>;
+const IPen    = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>;
+const ITick   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>;
+const IHelp   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>;
+const IUser   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+const IDoc    = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>;
+const ILink   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>;
+const IDl     = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>;
+const ISave   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
+const IUp     = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
+const ISearch = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>;
+const ICal    = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>;
+const IX      = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+const ILogout = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
+const ICloud  = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>;
+
+// ══════════════════════════════════════════════════════════════════════════════
+// HELPER FUNCTIONS
+// ══════════════════════════════════════════════════════════════════════════════
+const getProgress = p => {
+  const t=(p.stories||[]).length, d=(p.stories||[]).filter(s=>s.status==='done').length;
+  return t>0?Math.round(d/t*100):0;
+};
+const statusLabel = s => s==='planned'?'Planned':s==='in-progress'?'In Progress':'Done';
+
+// ══════════════════════════════════════════════════════════════════════════════
+// LOGIN SCREEN
+// ══════════════════════════════════════════════════════════════════════════════
+function LoginScreen() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isSignup, setIsSignup] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    
+    try {
+      if (isSignup) {
+        await auth.createUserWithEmailAndPassword(email, password);
+      } else {
+        await auth.signInWithEmailAndPassword(email, password);
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+    setLoading(false);
+  };
+  
+  const handleGoogleLogin = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      await auth.signInWithPopup(provider);
+    } catch (err) {
+      setError(err.message);
+    }
+    setLoading(false);
+  };
+  
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center p-6">
+      <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-100 rounded-2xl mb-4">
+            <ICloud s={32} className="text-indigo-600"/>
+          </div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Project Tracker</h1>
+          <p className="text-gray-500 text-sm">Collaborate with your team in real-time</p>
+        </div>
+        
+        {error && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+            {error}
+          </div>
+        )}
+        
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              placeholder="you@example.com"
+              required
+            />
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              placeholder="••••••••"
+              required
+            />
+          </div>
+          
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          >
+            {loading ? 'Please wait...' : (isSignup ? 'Sign Up' : 'Log In')}
+          </button>
+        </form>
+        
+        <div className="relative my-6">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-gray-200"></div>
+          </div>
+          <div className="relative flex justify-center text-sm">
+            <span className="px-4 bg-white text-gray-500">Or continue with</span>
+          </div>
+        </div>
+        
+        <button
+          onClick={handleGoogleLogin}
+          disabled={loading}
+          className="w-full py-3 border-2 border-gray-200 rounded-lg font-medium hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+          </svg>
+          Google
+        </button>
+        
+        <div className="mt-6 text-center">
+          <button
+            onClick={() => setIsSignup(!isSignup)}
+            className="text-sm text-indigo-600 hover:text-indigo-700"
+          >
+            {isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up"}
+          </button>
+        </div>
+        
+        <div className="mt-8 p-4 bg-blue-50 rounded-lg">
+          <p className="text-xs text-blue-700">
+            <strong>🔒 Your data is secure</strong><br/>
+            All projects are stored in Firebase and synced in real-time across your devices.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// USER BAR
+// ══════════════════════════════════════════════════════════════════════════════
+function UserBar({ user }) {
+  const handleLogout = () => {
+    if (confirm('Are you sure you want to log out?')) {
+      auth.signOut();
+    }
+  };
+  
+  return (
+    <div className="bg-white border-b border-gray-200 px-6 py-3">
+      <div className="max-w-7xl mx-auto flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center">
+            <IUser s={16} className="text-indigo-600"/>
+          </div>
+          <div>
+            <p className="text-sm font-medium text-gray-800">{user.email}</p>
+            <p className="text-xs text-gray-400">Logged in</p>
+          </div>
+        </div>
+        <button
+          onClick={handleLogout}
+          className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
+        >
+          <ILogout s={16}/>
+          Log out
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// MINIMAL APP COMPONENTS (Story Card Only - rest omitted for brevity)
+// ══════════════════════════════════════════════════════════════════════════════
+function StoryCard({story, isEditing, onEdit, onSave, onUpdate, onDelete}) {
+  const C={planned:'bg-gray-50 border-gray-200','in-progress':'bg-blue-50 border-blue-200',done:'bg-green-50 border-green-200'};
+  if(isEditing) return (
+    <div className={`p-3 border-2 rounded-xl ${C[story.status]}`}>
+      <input type="text" placeholder="Task" value={story.title} onChange={e=>onUpdate({title:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm" autoFocus/>
+      <input type="text" placeholder="Owner" value={story.owner} onChange={e=>onUpdate({owner:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm"/>
+      <select value={story.status} onChange={e=>onUpdate({status:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm">
+        <option value="planned">Planned</option><option value="in-progress">In Progress</option><option value="done">Done</option>
+      </select>
+      <button onClick={onSave} className="w-full py-1.5 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
+    </div>
+  );
+  return (
+    <div className={`p-3 border-2 rounded-xl group hover:shadow-sm ${C[story.status]}`}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-medium text-gray-800 flex-1">{story.title||'Untitled'}</p>
+        <div className="flex gap-1 opacity-0 group-hover:opacity-100">
+          <button onClick={onEdit} className="p-1 text-gray-400 hover:text-gray-700"><IPen s={13}/></button>
+          <button onClick={onDelete} className="p-1 text-red-300 hover:text-red-600"><ITrash s={13}/></button>
+        </div>
+      </div>
+      {story.owner&&<div className="flex items-center gap-1 text-xs text-gray-500 mt-1"><IUser s={11}/>{story.owner}</div>}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// MAIN APP
+// ══════════════════════════════════════════════════════════════════════════════
+function App() {
+  const { user, loading: authLoading } = useAuth();
+  const { projects, loading: projectsLoading } = useProjects(user);
+  const [expanded, setExpanded] = useState({});
+  const [editProj, setEditProj] = useState(null);
+  const [editStory, setEditStory] = useState(null);
+  const [saving, setSaving] = useState(false);
+  
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 to-blue-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-indigo-600 border-t-transparent mb-4"></div>
+          <p className="text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+  
+  if (!user) {
+    return <LoginScreen />;
+  }
+  
+  const addProject = async () => {
+    const newProj = {
+      id: Date.now(), // Temporary ID
+      name: 'New Project',
+      description: '',
+      stories: [],
+      links: [],
+      questions: [],
+      shapes: [],
+      connections: [],
+      milestones: []
+    };
+    
+    setSaving(true);
+    const docId = await saveProject(newProj, user.uid);
+    setSaving(false);
+    
+    if (docId) {
+      setExpanded(e => ({...e, [docId]: true}));
+    }
+  };
+  
+  const updateProject = async (projectId, updates) => {
+    const proj = projects.find(p => p.id === projectId);
+    if (!proj) return;
+    
+    await saveProject({...proj, ...updates}, user.uid);
+  };
+  
+  const addStory = async (projId, status) => {
+    const proj = projects.find(p => p.id === projId);
+    if (!proj) return;
+    
+    const newStory = {id: Date.now(), title: '', owner: '', status};
+    await saveProject({...proj, stories: [...(proj.stories||[]), newStory]}, user.uid);
+    setEditStory(newStory.id);
+  };
+  
+  const updateStory = async (projId, storyId, updates) => {
+    const proj = projects.find(p => p.id === projId);
+    if (!proj) return;
+    
+    const updatedStories = (proj.stories||[]).map(s => 
+      s.id === storyId ? {...s, ...updates} : s
+    );
+    await saveProject({...proj, stories: updatedStories}, user.uid);
+  };
+  
+  const deleteStory = async (projId, storyId) => {
+    const proj = projects.find(p => p.id === projId);
+    if (!proj) return;
+    
+    const updatedStories = (proj.stories||[]).filter(s => s.id !== storyId);
+    await saveProject({...proj, stories: updatedStories}, user.uid);
+  };
+  
+  return (
+    <>
+      <UserBar user={user} />
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 to-blue-50 p-6">
+        <div className="max-w-7xl mx-auto">
+          <header className="mb-6">
+            <h1 className="text-4xl font-bold text-gray-800 mb-1">Project Tracker</h1>
+            <p className="text-gray-500 text-sm">
+              <ICloud s={14} className="inline mr-1"/>
+              Cloud-synced • Real-time collaboration
+            </p>
+          </header>
+          
+          {saving && (
+            <div className="mb-4 px-4 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
+              Saving to cloud...
+            </div>
+          )}
+          
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-semibold text-gray-800">
+                Projects <span className="text-base font-normal text-gray-400">({projects.length})</span>
+              </h2>
+              <button 
+                onClick={addProject}
+                disabled={saving}
+                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 shadow-sm disabled:opacity-50"
+              >
+                <IPlus s={18}/> New Project
+              </button>
+            </div>
+            
+            {projectsLoading ? (
+              <div className="bg-white rounded-2xl shadow-md p-12 text-center">
+                <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-indigo-600 border-t-transparent mb-2"></div>
+                <p className="text-gray-400">Loading projects...</p>
+              </div>
+            ) : projects.length === 0 ? (
+              <div className="bg-white rounded-2xl shadow-md p-12 text-center">
+                <div className="text-5xl mb-3">📁</div>
+                <p className="text-gray-400 text-lg mb-4">No projects yet</p>
+                <p className="text-gray-500 text-sm">Click "New Project" to create your first cloud-synced project</p>
+              </div>
+            ) : (
+              projects.map(proj => {
+                const progress = getProgress(proj);
+                const isExp = expanded[proj.id];
+                const planned = (proj.stories||[]).filter(s => s.status === 'planned');
+                const inProg = (proj.stories||[]).filter(s => s.status === 'in-progress');
+                const done = (proj.stories||[]).filter(s => s.status === 'done');
+                
+                return (
+                  <div key={proj.id} className="bg-white rounded-2xl shadow-md overflow-hidden">
+                    {/* Header */}
+                    <div className="p-4 bg-gradient-to-r from-indigo-500 to-purple-600 text-white">
+                      <div className="flex items-center gap-3">
+                        <button 
+                          onClick={() => setExpanded(e => ({...e, [proj.id]: !e[proj.id]}))}
+                          className="hover:bg-white/20 rounded-lg p-1"
+                        >
+                          {isExp ? <IChevD s={20}/> : <IChevR s={20}/>}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          {editProj === proj.id ? (
+                            <div className="flex items-center gap-2">
+                              <input 
+                                type="text"
+                                defaultValue={proj.name}
+                                onChange={e => updateProject(proj.id, {name: e.target.value})}
+                                onKeyDown={e => {if(e.key==='Enter') setEditProj(null)}}
+                                className="flex-1 px-3 py-1 rounded-lg text-gray-800"
+                                autoFocus
+                              />
+                              <button onClick={() => setEditProj(null)} className="p-1 hover:bg-white/20 rounded-lg">
+                                <ITick s={18}/>
+                              </button>
+                            </div>
+                          ) : (
+                            <h3 className="text-xl font-semibold truncate">{proj.name}</h3>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="text-right">
+                            <div className="text-2xl font-bold">{progress}%</div>
+                            <div className="text-xs opacity-80">{done.length}/{(proj.stories||[]).length} done</div>
+                          </div>
+                          <button onClick={() => setEditProj(proj.id)} className="p-2 hover:bg-white/20 rounded-lg">
+                            <IPen s={16}/>
+                          </button>
+                          <button 
+                            onClick={() => {
+                              if(confirm('Delete this project?')) deleteProject(proj.id);
+                            }}
+                            className="p-2 hover:bg-white/20 rounded-lg"
+                          >
+                            <ITrash s={16}/>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-3 bg-white/20 rounded-full h-2">
+                        <div className="bg-white h-full rounded-full transition-all" style={{width: `${progress}%`}}/>
+                      </div>
+                    </div>
+                    
+                    {isExp && (
+                      <div className="p-6">
+                        <h4 className="font-semibold text-gray-700 mb-4">Task Board</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                          {[
+                            ['planned', 'Planned', 'bg-gray-200', planned],
+                            ['in-progress', 'In Progress', 'bg-blue-200', inProg],
+                            ['done', 'Done', 'bg-green-200', done]
+                          ].map(([status, label, badge, list]) => (
+                            <div key={status}>
+                              <div className="flex items-center justify-between mb-3">
+                                <h5 className="font-semibold text-gray-700 flex items-center gap-2 text-sm">
+                                  {label}
+                                  <span className={`text-xs ${badge} px-2 py-0.5 rounded-full`}>{list.length}</span>
+                                </h5>
+                                <button 
+                                  onClick={() => addStory(proj.id, status)}
+                                  className="text-gray-400 hover:text-gray-700"
+                                >
+                                  <IPlus s={17}/>
+                                </button>
+                              </div>
+                              <div className="space-y-2">
+                                {list.map(s => (
+                                  <StoryCard
+                                    key={s.id}
+                                    story={s}
+                                    isEditing={editStory === s.id}
+                                    onEdit={() => setEditStory(s.id)}
+                                    onSave={() => setEditStory(null)}
+                                    onUpdate={u => updateStory(proj.id, s.id, u)}
+                                    onDelete={() => deleteStory(proj.id, s.id)}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+ReactDOM.render(<App/>, document.getElementById('root'));
+</script>
+</body>
+</html>
