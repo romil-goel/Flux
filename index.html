@@ -21,9 +21,8 @@
 <div id="root"></div>
 <script>
 // ══════════════════════════════════════════════════════════════════════════════
-// FIREBASE CONFIGURATION
+// FIREBASE CONFIGURATION - REPLACE WITH YOUR CONFIG
 // ══════════════════════════════════════════════════════════════════════════════
-// TODO: Replace this with YOUR Firebase config from the Firebase Console
 const firebaseConfig = {
   apiKey: "AIzaSyCE7SOyTIznxXN5tYYjYqTwTyt5ZFMN0I4",
   authDomain: "flux-b29b9.firebaseapp.com",
@@ -34,576 +33,191 @@ const firebaseConfig = {
   measurementId: "G-J386ZJPVY2"
 };
 
-// Initialize Firebase
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
-
-// Collection name for projects
-const PROJECTS_COLLECTION = 'projects';
 </script>
 
 <script type="text/babel">
 const { useState, useEffect, useRef } = React;
 
 // ══════════════════════════════════════════════════════════════════════════════
-// FIREBASE AUTH & DATA HOOKS
+// FIREBASE HOOKS
 // ══════════════════════════════════════════════════════════════════════════════
-
-// Hook to track current user
 function useAuth() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged(u => {
-      setUser(u);
-      setLoading(false);
-    });
-    return unsubscribe;
+    const unsub = auth.onAuthStateChanged(u => { setUser(u); setLoading(false); });
+    return unsub;
   }, []);
-  
   return { user, loading };
 }
 
-// Hook to sync projects from Firebase in real-time
 function useProjects(user) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
-  
   useEffect(() => {
-    if (!user) {
-      setProjects([]);
-      setLoading(false);
-      return;
-    }
-    
-    // Real-time listener for projects
-    const unsubscribe = db.collection(PROJECTS_COLLECTION)
+    if (!user) { setProjects([]); setLoading(false); return; }
+    const unsub = db.collection('projects')
       .where('createdBy', '==', user.uid)
       .orderBy('createdAt', 'desc')
-      .onSnapshot(snapshot => {
-        const projs = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        }));
-        setProjects(projs);
+      .onSnapshot(snap => {
+        setProjects(snap.docs.map(d => ({ id: d.id, ...d.data() })));
         setLoading(false);
-      }, error => {
-        console.error('Error fetching projects:', error);
-        setLoading(false);
-      });
-    
-    return unsubscribe;
+      }, err => { console.error(err); setLoading(false); });
+    return unsub;
   }, [user]);
-  
-  return { projects, loading, setProjects };
+  return { projects, loading };
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-// FIREBASE DATA OPERATIONS
-// ══════════════════════════════════════════════════════════════════════════════
-
-async function saveProject(project, userId) {
+async function saveProject(proj, userId) {
   try {
-    const projectData = {
-      ...project,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    };
-    
-    if (project.id && project.id.length > 15) {
-      // Existing project - update
-      await db.collection(PROJECTS_COLLECTION).doc(project.id).update(projectData);
+    const data = { ...proj, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+    if (proj.id && proj.id.length > 15) {
+      await db.collection('projects').doc(proj.id).update(data);
     } else {
-      // New project - create
-      const docRef = await db.collection(PROJECTS_COLLECTION).add({
-        ...projectData,
+      const ref = await db.collection('projects').add({
+        ...data,
         createdBy: userId,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
-      return docRef.id;
+      return ref.id;
     }
-  } catch (error) {
-    console.error('Error saving project:', error);
-    alert('Failed to save project: ' + error.message);
-  }
+  } catch (e) { alert('Save failed: ' + e.message); }
 }
 
-async function deleteProject(projectId) {
-  try {
-    await db.collection(PROJECTS_COLLECTION).doc(projectId).delete();
-  } catch (error) {
-    console.error('Error deleting project:', error);
-    alert('Failed to delete project: ' + error.message);
-  }
+async function deleteProject(id) {
+  try { await db.collection('projects').doc(id).delete(); }
+  catch (e) { alert('Delete failed: ' + e.message); }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
 // ICONS
 // ══════════════════════════════════════════════════════════════════════════════
-const IPlus   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
-const ITrash  = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>;
-const IChevD  = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>;
-const IChevR  = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>;
-const IPen    = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>;
-const ITick   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>;
-const IHelp   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>;
-const IUser   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
-const IDoc    = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>;
-const ILink   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>;
-const IDl     = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>;
-const ISave   = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
-const IUp     = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
-const ISearch = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>;
-const ICal    = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>;
-const IX      = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
-const ILogout = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
-const ICloud  = ({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>;
+const IPlus=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
+const ITrash=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>;
+const IChevD=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>;
+const IChevR=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>;
+const IPen=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>;
+const ITick=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>;
+const IHelp=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>;
+const IUser=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+const IDoc=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>;
+const ILink=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>;
+const IDl=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>;
+const ISearch=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>;
+const ICal=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>;
+const IX=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+const ILogout=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
+const ICloud=({s=24})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>;
 
 // ══════════════════════════════════════════════════════════════════════════════
-// HELPER FUNCTIONS
+// HELPERS
 // ══════════════════════════════════════════════════════════════════════════════
-const getProgress = p => {
-  const t=(p.stories||[]).length, d=(p.stories||[]).filter(s=>s.status==='done').length;
-  return t>0?Math.round(d/t*100):0;
-};
-const statusLabel = s => s==='planned'?'Planned':s==='in-progress'?'In Progress':'Done';
+const getProgress=p=>{const t=(p.stories||[]).length,d=(p.stories||[]).filter(s=>s.status==='done').length;return t>0?Math.round(d/t*100):0;};
+const statusLabel=s=>s==='planned'?'Planned':s==='in-progress'?'In Progress':'Done';
+const safeName=n=>(n||'Project').replace(/[^a-z0-9]/gi,'_');
+const shapeCenter=sh=>({x:sh.x+sh.width/2,y:sh.y+sh.height/2});
+function edgePoint(sh,toward){const cx=sh.x+sh.width/2,cy=sh.y+sh.height/2,dx=toward.x-cx,dy=toward.y-cy,ang=Math.atan2(dy,dx),hw=sh.width/2,hh=sh.height/2;if(sh.type==='circle')return{x:cx+Math.cos(ang)*hw,y:cy+Math.sin(ang)*hw};const tx=Math.abs(Math.cos(ang))>1e-9?Math.abs(hw/Math.cos(ang)):Infinity,ty=Math.abs(Math.sin(ang))>1e-9?Math.abs(hh/Math.sin(ang)):Infinity,t=Math.min(tx,ty);return{x:cx+Math.cos(ang)*t,y:cy+Math.sin(ang)*t};}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TIMELINE TEMPLATES
+// ══════════════════════════════════════════════════════════════════════════════
+const TIMELINE_TEMPLATES=[
+  {id:'blank',name:'Blank Timeline',desc:'Start fresh',milestones:[]},
+  {id:'sprint',name:'2-Week Sprint',desc:'Agile sprint ceremonies',milestones:[
+    {id:1,name:'Sprint Planning',date:'',status:'planned',note:'Define goals & assign stories'},
+    {id:2,name:'Development Start',date:'',status:'planned',note:'Dev work begins'},
+    {id:3,name:'Mid-Sprint Check',date:'',status:'planned',note:'Standups, unblock issues'},
+    {id:4,name:'Code Freeze',date:'',status:'planned',note:'Only bug fixes'},
+    {id:5,name:'QA & Testing',date:'',status:'planned',note:'Test all stories'},
+    {id:6,name:'Sprint Review',date:'',status:'planned',note:'Demo to stakeholders'},
+    {id:7,name:'Retrospective',date:'',status:'planned',note:'What went well/improve'},
+    {id:8,name:'Sprint Release',date:'',status:'planned',note:'Deploy to production'},
+  ]},
+  {id:'project',name:'Standard Project',desc:'5-phase project lifecycle',milestones:[
+    {id:1,name:'Project Kickoff',date:'',status:'planned',note:'Align scope, goals, team'},
+    {id:2,name:'Requirements Finalized',date:'',status:'planned',note:'All requirements signed off'},
+    {id:3,name:'Design Complete',date:'',status:'planned',note:'Wireframes & architecture approved'},
+    {id:4,name:'Development Complete',date:'',status:'planned',note:'Features built & tested'},
+    {id:5,name:'UAT Sign-off',date:'',status:'planned',note:'User acceptance testing passed'},
+    {id:6,name:'Go Live',date:'',status:'planned',note:'Production deployment'},
+    {id:7,name:'Post-Launch Review',date:'',status:'planned',note:'Monitor & resolve issues'},
+  ]},
+  {id:'product',name:'Product Launch',desc:'New product release track',milestones:[
+    {id:1,name:'Discovery & Research',date:'',status:'planned',note:'User research, market analysis'},
+    {id:2,name:'PRD Approved',date:'',status:'planned',note:'Product requirements signed'},
+    {id:3,name:'Design Handoff',date:'',status:'planned',note:'Final designs to engineers'},
+    {id:4,name:'Alpha Build',date:'',status:'planned',note:'Internal testing build'},
+    {id:5,name:'Beta Launch',date:'',status:'planned',note:'Limited external release'},
+    {id:6,name:'Marketing Ready',date:'',status:'planned',note:'Comms, docs, training done'},
+    {id:7,name:'Public Launch',date:'',status:'planned',note:'Full release to all users'},
+    {id:8,name:'30-day Health Check',date:'',status:'planned',note:'Metrics review & iteration'},
+  ]},
+];
+
+// ══════════════════════════════════════════════════════════════════════════════
+// EXPORT FUNCTIONS
+// ══════════════════════════════════════════════════════════════════════════════
+function exportToExcel(proj){const wb=XLSX.utils.book_new();const hdr=(ws,cells)=>cells.forEach(([r,c])=>{const ref=XLSX.utils.encode_cell({r,c});if(ws[ref])ws[ref].s={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'6366F1'},patternType:'solid'}};});const ws1=XLSX.utils.aoa_to_sheet([['Project',proj.name],['Description',proj.description||'—'],['Progress',`${getProgress(proj)}%`],[],['Exported',new Date().toLocaleDateString()]]);ws1['!cols']=[{wch:18},{wch:60}];hdr(ws1,[[0,0],[1,0],[2,0],[4,0]]);XLSX.utils.book_append_sheet(wb,ws1,'Overview');const ws2=XLSX.utils.aoa_to_sheet([['#','Task','Owner','Status'],...(proj.stories||[]).map((s,i)=>[i+1,s.title||'Untitled',s.owner||'—',statusLabel(s.status)])]);ws2['!cols']=[{wch:5},{wch:40},{wch:20},{wch:14}];hdr(ws2,[[0,0],[0,1],[0,2],[0,3]]);XLSX.utils.book_append_sheet(wb,ws2,'Tasks');const ms=proj.milestones||[];const ws3=XLSX.utils.aoa_to_sheet([['#','Milestone','Date','Status','Note'],...(ms.length?ms.map((m,i)=>[i+1,m.name||'—',m.date||'—',m.status||'—',m.note||'—']):[['—','No milestones','—','—','—']])]);ws3['!cols']=[{wch:5},{wch:30},{wch:14},{wch:12},{wch:40}];hdr(ws3,[[0,0],[0,1],[0,2],[0,3],[0,4]]);XLSX.utils.book_append_sheet(wb,ws3,'Timeline');const lks=proj.links||[];const ws4=XLSX.utils.aoa_to_sheet([['#','Title','URL'],...(lks.length?lks.map((l,i)=>[i+1,l.title||'—',l.url||'—']):[['—','No links','—']])]);ws4['!cols']=[{wch:5},{wch:30},{wch:60}];hdr(ws4,[[0,0],[0,1],[0,2]]);XLSX.utils.book_append_sheet(wb,ws4,'Links');const qs=proj.questions||[];const ws5=XLSX.utils.aoa_to_sheet([['#','Question','Status'],...(qs.length?qs.map((q,i)=>[i+1,q.question||'—',q.status==='open'?'Open':'Answered']):[['—','No questions','—']])]);ws5['!cols']=[{wch:5},{wch:60},{wch:12}];hdr(ws5,[[0,0],[0,1],[0,2]]);XLSX.utils.book_append_sheet(wb,ws5,'Questions');XLSX.writeFile(wb,`${safeName(proj.name)}.xlsx`);}
+
+async function exportToWord(proj,canvasImg){const D=window.docx;if(!D){alert('Word library loading, try again.');return;}const{Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,HeadingLevel,WidthType,ShadingType,ImageRun,AlignmentType}=D;const PUR='6366F1',LG='F3F4F6';const h1=t=>new Paragraph({heading:HeadingLevel.HEADING_1,children:[new TextRun({text:t,color:'FFFFFF',bold:true,size:32})],shading:{type:ShadingType.SOLID,color:PUR,fill:PUR}});const h2=t=>new Paragraph({heading:HeadingLevel.HEADING_2,children:[new TextRun({text:t,bold:true,color:PUR,size:26})],spacing:{before:280,after:100}});const body=t=>new Paragraph({children:[new TextRun({text:t||'—',size:22})],spacing:{after:100}});const info=(l,v)=>new Paragraph({children:[new TextRun({text:`${l}: `,bold:true,size:22}),new TextRun({text:v||'—',size:22})],spacing:{after:80}});const sp=()=>new Paragraph({children:[new TextRun('')]});const tbl=(headers,rows,ws)=>new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({children:headers.map((h,i)=>new TableCell({children:[new Paragraph({children:[new TextRun({text:h,bold:true,color:'FFFFFF',size:20})]})],shading:{type:ShadingType.SOLID,color:PUR,fill:PUR},width:{size:ws?ws[i]:Math.floor(100/headers.length),type:WidthType.PERCENTAGE}}))}), ...rows.map((row,ri)=>new TableRow({children:row.map(cell=>new TableCell({children:[new Paragraph({children:[new TextRun({text:String(cell),size:20})]})],shading:ri%2===0?{type:ShadingType.SOLID,color:LG,fill:LG}:{type:ShadingType.CLEAR,color:'FFFFFF',fill:'FFFFFF'}}))}))]}); const stories=proj.stories||[],ms=proj.milestones||[],lks=proj.links||[],qs=proj.questions||[];const children=[h1(`  Project: ${proj.name}`),sp(),h2('📋 Overview'),info('Name',proj.name),info('Progress',`${getProgress(proj)}%`),info('Exported',new Date().toLocaleDateString()),sp(),h2('📝 Description'),body(proj.description),sp(),h2('✅ Tasks'),tbl(['#','Task','Owner','Status'],stories.length?stories.map((s,i)=>[i+1,s.title||'Untitled',s.owner||'—',statusLabel(s.status)]):[['—','No tasks','—','—']],[8,52,24,16]),sp(),h2('📅 Timeline'),tbl(['#','Milestone','Date','Status','Note'],ms.length?ms.map((m,i)=>[i+1,m.name||'—',m.date||'—',m.status,m.note||'—']):[['—','No milestones','—','—','—']],[6,26,12,12,44]),sp(),h2('🔗 Links'),tbl(['#','Title','URL'],lks.length?lks.map((l,i)=>[i+1,l.title||'—',l.url||'—']):[['—','No links','—']],[8,30,62]),sp(),h2('❓ Questions'),tbl(['#','Question','Status'],qs.length?qs.map((q,i)=>[i+1,q.question||'—',q.status==='open'?'Open':'Answered']):[['—','No questions','—']],[8,74,18]),sp()];if(canvasImg){try{const b64=canvasImg.split(',')[1],bs=atob(b64),bytes=new Uint8Array(bs.length);for(let i=0;i<bs.length;i++)bytes[i]=bs.charCodeAt(i);children.push(h2('🗺️ Story Map'));children.push(new Paragraph({children:[new ImageRun({data:bytes,transformation:{width:600,height:280},type:'png'})],alignment:AlignmentType.CENTER}));}catch{children.push(body('[Canvas unavailable]'));}}const blob=await Packer.toBlob(new Document({sections:[{children}]}));const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${safeName(proj.name)}.docx`;a.click();}
+
+function exportToOneNote(proj,canvasImg){const stories=proj.stories||[],ms=proj.milestones||[],lks=proj.links||[],qs=proj.questions||[];const tbl=(headers,rows)=>`<table style="border-collapse:collapse;width:100%;margin-bottom:16px"><tr>${headers.map(h=>`<th style="background:#6366f1;color:#fff;padding:7px 10px;font-size:13px;text-align:left">${h}</th>`).join('')}</tr>${rows.map((r,ri)=>`<tr style="background:${ri%2===0?'#f3f4f6':'#fff'}">${r.map(c=>`<td style="border:1px solid #e5e7eb;padding:6px 10px;font-size:12px">${c}</td>`).join('')}</tr>`).join('')}</table>`;const html=`<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><title>${proj.name}</title><style>body{font-family:Calibri,Arial,sans-serif;max-width:860px;margin:40px auto;color:#1f2937}h1{background:#6366f1;color:#fff;padding:16px 24px;border-radius:8px;font-size:22px;margin-bottom:20px}h2{color:#6366f1;border-bottom:2px solid #e5e7eb;padding-bottom:6px;font-size:17px;margin-top:26px}.meta{background:#f3f4f6;border-radius:8px;padding:14px;margin-bottom:18px;font-size:13px}</style></head><body><h1>Project: ${proj.name}</h1><div class="meta"><b>Description:</b> ${proj.description||'—'}<br><b>Progress:</b> ${getProgress(proj)}%<br><b>Exported:</b> ${new Date().toLocaleDateString()}</div><h2>✅ Tasks</h2>${tbl(['#','Task','Owner','Status'],stories.length?stories.map((s,i)=>[i+1,s.title||'Untitled',s.owner||'—',statusLabel(s.status)]):[['—','No tasks','—','—']])}<h2>📅 Timeline</h2>${tbl(['#','Milestone','Date','Status','Note'],ms.length?ms.map((m,i)=>[i+1,m.name||'—',m.date||'—',m.status,m.note||'—']):[['—','No milestones','—','—','—']])}<h2>🔗 Links</h2>${tbl(['#','Title','URL'],lks.length?lks.map((l,i)=>[i+1,`<a href="${l.url}">${l.title||'—'}</a>`,l.url]):[['—','No links','—']])}<h2>❓ Questions</h2>${tbl(['#','Question','Status'],qs.length?qs.map((q,i)=>[i+1,q.question||'—',q.status==='open'?'Open':'Answered']):[['—','No questions','—']])}${canvasImg?`<h2>🗺️ Story Map</h2><img src="${canvasImg}" style="max-width:100%;border:1px solid #e5e7eb;border-radius:8px"/>`:''}</body></html>`;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'application/msword;charset=utf-8'}));a.download=`${safeName(proj.name)}_OneNote.mht`;a.click();}
 
 // ══════════════════════════════════════════════════════════════════════════════
 // LOGIN SCREEN
 // ══════════════════════════════════════════════════════════════════════════════
-function LoginScreen() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [isSignup, setIsSignup] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    
-    try {
-      if (isSignup) {
-        await auth.createUserWithEmailAndPassword(email, password);
-      } else {
-        await auth.signInWithEmailAndPassword(email, password);
-      }
-    } catch (err) {
-      setError(err.message);
-    }
-    setLoading(false);
-  };
-  
-  const handleGoogleLogin = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const provider = new firebase.auth.GoogleAuthProvider();
-      await auth.signInWithPopup(provider);
-    } catch (err) {
-      setError(err.message);
-    }
-    setLoading(false);
-  };
-  
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center p-6">
-      <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-100 rounded-2xl mb-4">
-            <ICloud s={32} className="text-indigo-600"/>
-          </div>
-          <h1 className="text-3xl font-bold text-gray-800 mb-2">Project Tracker</h1>
-          <p className="text-gray-500 text-sm">Collaborate with your team in real-time</p>
-        </div>
-        
-        {error && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-            {error}
-          </div>
-        )}
-        
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              placeholder="you@example.com"
-              required
-            />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              placeholder="••••••••"
-              required
-            />
-          </div>
-          
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {loading ? 'Please wait...' : (isSignup ? 'Sign Up' : 'Log In')}
-          </button>
-        </form>
-        
-        <div className="relative my-6">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-gray-200"></div>
-          </div>
-          <div className="relative flex justify-center text-sm">
-            <span className="px-4 bg-white text-gray-500">Or continue with</span>
-          </div>
-        </div>
-        
-        <button
-          onClick={handleGoogleLogin}
-          disabled={loading}
-          className="w-full py-3 border-2 border-gray-200 rounded-lg font-medium hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-          </svg>
-          Google
-        </button>
-        
-        <div className="mt-6 text-center">
-          <button
-            onClick={() => setIsSignup(!isSignup)}
-            className="text-sm text-indigo-600 hover:text-indigo-700"
-          >
-            {isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up"}
-          </button>
-        </div>
-        
-        <div className="mt-8 p-4 bg-blue-50 rounded-lg">
-          <p className="text-xs text-blue-700">
-            <strong>🔒 Your data is secure</strong><br/>
-            All projects are stored in Firebase and synced in real-time across your devices.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
+function LoginScreen(){const[email,setEmail]=useState('');const[password,setPassword]=useState('');const[isSignup,setIsSignup]=useState(false);const[error,setError]=useState('');const[loading,setLoading]=useState(false);const handleSubmit=async e=>{e.preventDefault();setError('');setLoading(true);try{if(isSignup)await auth.createUserWithEmailAndPassword(email,password);else await auth.signInWithEmailAndPassword(email,password);}catch(err){setError(err.message);}setLoading(false);};const handleGoogleLogin=async()=>{setError('');setLoading(true);try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());}catch(err){setError(err.message);}setLoading(false);};return(<div className="min-h-screen bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center p-6"><div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md"><div className="text-center mb-8"><div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-100 rounded-2xl mb-4"><ICloud s={32} className="text-indigo-600"/></div><h1 className="text-3xl font-bold text-gray-800 mb-2">Project Tracker</h1><p className="text-gray-500 text-sm">Real-time collaboration</p></div>{error&&<div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">{error}</div>}<form onSubmit={handleSubmit} className="space-y-4"><div><label className="block text-sm font-medium text-gray-700 mb-1">Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500" placeholder="you@example.com" required/></div><div><label className="block text-sm font-medium text-gray-700 mb-1">Password</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500" placeholder="••••••••" required/></div><button type="submit" disabled={loading} className="w-full py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50">{loading?'Please wait...':(isSignup?'Sign Up':'Log In')}</button></form><div className="relative my-6"><div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200"></div></div><div className="relative flex justify-center text-sm"><span className="px-4 bg-white text-gray-500">Or continue with</span></div></div><button onClick={handleGoogleLogin} disabled={loading} className="w-full py-3 border-2 border-gray-200 rounded-lg font-medium hover:bg-gray-50 flex items-center justify-center gap-2"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>Google</button><div className="mt-6 text-center"><button onClick={()=>setIsSignup(!isSignup)} className="text-sm text-indigo-600 hover:text-indigo-700">{isSignup?'Already have an account? Log in':"Don't have an account? Sign up"}</button></div></div></div>);}
 
 // ══════════════════════════════════════════════════════════════════════════════
 // USER BAR
 // ══════════════════════════════════════════════════════════════════════════════
-function UserBar({ user }) {
-  const handleLogout = () => {
-    if (confirm('Are you sure you want to log out?')) {
-      auth.signOut();
-    }
-  };
-  
-  return (
-    <div className="bg-white border-b border-gray-200 px-6 py-3">
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center">
-            <IUser s={16} className="text-indigo-600"/>
-          </div>
-          <div>
-            <p className="text-sm font-medium text-gray-800">{user.email}</p>
-            <p className="text-xs text-gray-400">Logged in</p>
-          </div>
-        </div>
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
-        >
-          <ILogout s={16}/>
-          Log out
-        </button>
-      </div>
-    </div>
-  );
-}
+function UserBar({user}){return(<div className="bg-white border-b border-gray-200 px-6 py-3"><div className="max-w-7xl mx-auto flex items-center justify-between"><div className="flex items-center gap-3"><div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center"><IUser s={16} className="text-indigo-600"/></div><div><p className="text-sm font-medium text-gray-800">{user.email}</p><p className="text-xs text-gray-400">Cloud sync enabled</p></div></div><button onClick={()=>{if(confirm('Log out?'))auth.signOut();}} className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded-lg"><ILogout s={16}/>Log out</button></div></div>);}
 
 // ══════════════════════════════════════════════════════════════════════════════
-// MINIMAL APP COMPONENTS (Story Card Only - rest omitted for brevity)
+// EXPORT BUTTONS
 // ══════════════════════════════════════════════════════════════════════════════
-function StoryCard({story, isEditing, onEdit, onSave, onUpdate, onDelete}) {
-  const C={planned:'bg-gray-50 border-gray-200','in-progress':'bg-blue-50 border-blue-200',done:'bg-green-50 border-green-200'};
-  if(isEditing) return (
-    <div className={`p-3 border-2 rounded-xl ${C[story.status]}`}>
-      <input type="text" placeholder="Task" value={story.title} onChange={e=>onUpdate({title:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm" autoFocus/>
-      <input type="text" placeholder="Owner" value={story.owner} onChange={e=>onUpdate({owner:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm"/>
-      <select value={story.status} onChange={e=>onUpdate({status:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm">
-        <option value="planned">Planned</option><option value="in-progress">In Progress</option><option value="done">Done</option>
-      </select>
-      <button onClick={onSave} className="w-full py-1.5 bg-indigo-600 text-white rounded-lg text-sm">Save</button>
-    </div>
-  );
-  return (
-    <div className={`p-3 border-2 rounded-xl group hover:shadow-sm ${C[story.status]}`}>
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium text-gray-800 flex-1">{story.title||'Untitled'}</p>
-        <div className="flex gap-1 opacity-0 group-hover:opacity-100">
-          <button onClick={onEdit} className="p-1 text-gray-400 hover:text-gray-700"><IPen s={13}/></button>
-          <button onClick={onDelete} className="p-1 text-red-300 hover:text-red-600"><ITrash s={13}/></button>
-        </div>
-      </div>
-      {story.owner&&<div className="flex items-center gap-1 text-xs text-gray-500 mt-1"><IUser s={11}/>{story.owner}</div>}
-    </div>
-  );
-}
+function ExportButtons({proj,canvasRef}){const[open,setOpen]=useState(false);const[busy,setBusy]=useState(null);const capture=async()=>{if(!canvasRef?.current)return null;try{const c=await html2canvas(canvasRef.current,{backgroundColor:'#fff',scale:1.5});return c.toDataURL('image/png');}catch{return null;}};const run=async type=>{setBusy(type);setOpen(false);const img=await capture();try{if(type==='xlsx')exportToExcel(proj);else if(type==='docx')await exportToWord(proj,img);else exportToOneNote(proj,img);}catch(e){alert('Export error: '+e.message);}setBusy(null);};return(<div className="relative"><button onClick={()=>setOpen(o=>!o)} className="flex items-center gap-1.5 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-sm font-medium"><IDl s={15}/>{busy?'…':'Export'}</button>{open&&<><div className="fixed inset-0 z-40" onClick={()=>setOpen(false)}/><div className="absolute right-0 top-10 z-50 bg-white border rounded-xl shadow-2xl w-60 overflow-hidden"><div className="px-4 py-2 bg-gray-50 border-b text-xs font-semibold text-gray-500 uppercase">Export as…</div>{[{id:'xlsx',icon:'XLS',bg:'bg-green-100',fg:'text-green-700',title:'Excel (.xlsx)',sub:'All data + timeline'},{id:'docx',icon:'DOC',bg:'bg-blue-100',fg:'text-blue-700',title:'Word (.docx)',sub:'Report + canvas image'},{id:'one',icon:'ONE',bg:'bg-purple-100',fg:'text-purple-700',title:'OneNote (.mht)',sub:'Open in OneNote Desktop'},].map(it=>(<button key={it.id} onClick={()=>run(it.id)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left border-t first:border-t-0"><div className={`w-9 h-9 ${it.bg} rounded-lg flex items-center justify-center`}><span className={`${it.fg} font-bold text-xs`}>{it.icon}</span></div><div><p className="text-sm font-medium text-gray-800">{it.title}</p><p className="text-xs text-gray-400">{it.sub}</p></div>{busy===it.id&&<span className="ml-auto text-xs text-indigo-400 animate-pulse">…</span>}</button>))}</div></>}</div>);}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TIMELINE SECTION
+// ══════════════════════════════════════════════════════════════════════════════
+function TimelineSection({milestones,onUpdate}){const[showTemplates,setShowTemplates]=useState(!milestones||milestones.length===0);const[editId,setEditId]=useState(null);const applyTemplate=t=>{onUpdate(t.milestones.map(m=>({...m,id:Date.now()+Math.random(),date:'',status:'planned'})));setShowTemplates(false);};const add=()=>{const m={id:Date.now(),name:'',date:'',status:'planned',note:''};onUpdate([...(milestones||[]),m]);setEditId(m.id);};const upd=(id,u)=>onUpdate((milestones||[]).map(m=>m.id===id?{...m,...u}:m));const del=id=>onUpdate((milestones||[]).filter(m=>m.id!==id));const statusColors={planned:'bg-gray-100 text-gray-600 border-gray-300','in-progress':'bg-blue-100 text-blue-700 border-blue-300',done:'bg-green-100 text-green-700 border-green-300',blocked:'bg-red-100 text-red-700 border-red-300'};const ms=milestones||[],done=ms.filter(m=>m.status==='done').length,pct=ms.length>0?Math.round(done/ms.length*100):0;return(<div className="bg-white rounded-xl border p-4"><div className="flex items-center justify-between mb-3"><h4 className="font-semibold text-gray-700 flex items-center gap-2 text-sm"><ICal s={16}/>Timeline & Milestones</h4><div className="flex gap-2"><button onClick={()=>setShowTemplates(t=>!t)} className="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200">{showTemplates?'Hide':'📋 Templates'}</button><button onClick={add} className="p-1 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"><IPlus s={14}/></button></div></div>{showTemplates&&<div className="mb-4 p-3 bg-indigo-50 rounded-xl border border-indigo-100"><p className="text-xs font-semibold text-indigo-700 mb-2">Choose template:</p><div className="grid grid-cols-2 gap-2">{TIMELINE_TEMPLATES.map(t=>(<button key={t.id} onClick={()=>applyTemplate(t)} className="text-left p-2.5 bg-white rounded-lg border border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50"><p className="text-xs font-semibold text-gray-800">{t.name}</p><p className="text-xs text-gray-500 mt-0.5">{t.desc}</p><p className="text-xs text-indigo-500 mt-1">{t.milestones.length} milestones</p></button>))}</div></div>}{ms.length>0&&<div className="mb-4"><div className="flex justify-between text-xs text-gray-500 mb-1"><span>{done} of {ms.length} complete</span><span>{pct}%</span></div><div className="w-full bg-gray-200 rounded-full h-2"><div className="bg-indigo-500 h-2 rounded-full transition-all" style={{width:`${pct}%`}}/></div></div>}<div className="space-y-2 max-h-72 overflow-y-auto">{ms.map((m,idx)=>(<div key={m.id} className="group">{editId===m.id?(<div className="p-3 bg-gray-50 rounded-xl border"><div className="grid grid-cols-2 gap-2 mb-2"><input value={m.name} onChange={e=>upd(m.id,{name:e.target.value})} placeholder="Name" className="px-2 py-1.5 border rounded-lg text-xs col-span-2" autoFocus/><input type="date" value={m.date} onChange={e=>upd(m.id,{date:e.target.value})} className="px-2 py-1.5 border rounded-lg text-xs"/><select value={m.status} onChange={e=>upd(m.id,{status:e.target.value})} className="px-2 py-1.5 border rounded-lg text-xs"><option value="planned">Planned</option><option value="in-progress">In Progress</option><option value="done">Done</option><option value="blocked">Blocked</option></select><input value={m.note} onChange={e=>upd(m.id,{note:e.target.value})} placeholder="Note" className="px-2 py-1.5 border rounded-lg text-xs col-span-2"/></div><button onClick={()=>setEditId(null)} className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs">Save</button></div>):(<div className="flex items-center gap-2 p-2.5 rounded-xl border border-transparent hover:border-gray-200 hover:bg-gray-50"><div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${m.status==='done'?'bg-green-500 text-white':m.status==='in-progress'?'bg-blue-500 text-white':m.status==='blocked'?'bg-red-500 text-white':'bg-gray-200 text-gray-600'}`}>{idx+1}</div><div className="flex-1 min-w-0"><div className="flex items-center gap-2"><span className="text-sm font-medium text-gray-800 truncate">{m.name||'Unnamed'}</span><span className={`text-xs px-2 py-0.5 rounded-full border shrink-0 ${statusColors[m.status]||statusColors.planned}`}>{m.status}</span></div><div className="flex items-center gap-3 mt-0.5">{m.date&&<span className="text-xs text-gray-400">📅 {m.date}</span>}{m.note&&<span className="text-xs text-gray-400 truncate">{m.note}</span>}</div></div><div className="flex gap-1 opacity-0 group-hover:opacity-100 shrink-0"><button onClick={()=>setEditId(m.id)} className="p-1 text-gray-400 hover:text-gray-700"><IPen s={12}/></button><button onClick={()=>del(m.id)} className="p-1 text-red-300 hover:text-red-600"><ITrash s={12}/></button></div></div>)}</div>))}{!ms.length&&<p className="text-xs text-gray-400 text-center py-4">No milestones — pick template or add manually</p>}</div></div>);}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// STORY MAP CANVAS
+// ══════════════════════════════════════════════════════════════════════════════
+function StoryMappingCanvas({shapes,connections,onUpdateShapes,onUpdateConnections,canvasRef}){const svgRef=useRef(null);const[tool,setTool]=useState('select');const[selShape,setSelShape]=useState(null);const[selConn,setSelConn]=useState(null);const[drag,setDrag]=useState(null);const[editText,setEditText]=useState(null);const[arrowSrc,setArrowSrc]=useState(null);const COLORS=['#93c5fd','#fda4af','#fcd34d','#6ee7b7','#c4b5fd','#fb923c','#e2e8f0','#f9a8d4'];const getXY=e=>{const r=svgRef.current.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};const hit=(sh,x,y)=>{if(sh.type==='circle'){const cx=sh.x+sh.width/2,cy=sh.y+sh.height/2,r=sh.width/2;return Math.sqrt((x-cx)**2+(y-cy)**2)<=r;}return x>=sh.x&&x<=sh.x+sh.width&&y>=sh.y&&y<=sh.y+sh.height;};const addShape=type=>{const n={id:Date.now(),type,x:60+Math.random()*260,y:50+Math.random()*160,width:type==='text'?140:84,height:type==='text'?42:84,color:'#93c5fd',text:''};onUpdateShapes([...shapes,n]);setTool('select');};const delSelected=e=>{e.stopPropagation();if(selShape){onUpdateShapes(shapes.filter(s=>s.id!==selShape));onUpdateConnections(connections.filter(c=>c.from!==selShape&&c.to!==selShape));setSelShape(null);}else if(selConn){onUpdateConnections(connections.filter(c=>c.id!==selConn));setSelConn(null);}};const onSvgMouseDown=e=>{if(editText)return;const{x,y}=getXY(e);const clicked=[...shapes].reverse().find(s=>hit(s,x,y));if(tool==='arrow-uni'||tool==='arrow-bi'){if(clicked){if(!arrowSrc){setArrowSrc(clicked.id);}else if(arrowSrc!==clicked.id){onUpdateConnections([...connections,{id:Date.now(),from:arrowSrc,to:clicked.id,type:tool}]);setArrowSrc(null);setTool('select');}}return;}if(tool==='select'){if(clicked){setSelShape(clicked.id);setSelConn(null);setDrag({id:clicked.id,ox:x-clicked.x,oy:y-clicked.y});}else{setSelShape(null);const conn=connections.find(c=>{const f=shapes.find(s=>s.id===c.from),t=shapes.find(s=>s.id===c.to);if(!f||!t)return false;const p1=edgePoint(f,shapeCenter(t)),p2=edgePoint(t,shapeCenter(f));return Math.sqrt((x-(p1.x+p2.x)/2)**2+(y-(p1.y+p2.y)/2)**2)<14;});if(conn){setSelConn(conn.id);}else{setSelConn(null);}}}};const onSvgMouseMove=e=>{if(!drag)return;const{x,y}=getXY(e);onUpdateShapes(shapes.map(s=>s.id===drag.id?{...s,x:x-drag.ox,y:y-drag.oy}:s));};const onSvgMouseUp=()=>setDrag(null);const onSvgDblClick=e=>{const{x,y}=getXY(e);const clicked=[...shapes].reverse().find(s=>hit(s,x,y));if(clicked)setEditText(clicked.id);};const renderConns=()=>connections.map(c=>{const f=shapes.find(s=>s.id===c.from),t=shapes.find(s=>s.id===c.to);if(!f||!t)return null;const p1=edgePoint(f,shapeCenter(t)),p2=edgePoint(t,shapeCenter(f)),sel=c.id===selConn;return<line key={c.id} x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={sel?'#4f46e5':'#64748b'} strokeWidth={sel?2.5:1.8} markerEnd="url(#ae)" markerStart={c.type==='arrow-bi'?'url(#as)':undefined} strokeDasharray={sel?'6 3':undefined} style={{cursor:'pointer'}}/>;});const renderShapes=()=>shapes.map(sh=>{const sel=sh.id===selShape,stroke=sel?'#4f46e5':'rgba(0,0,0,0.18)',sw=sel?3:2,cx=sh.x+sh.width/2,cy=sh.y+sh.height/2;const shapeEl=()=>{if(sh.type==='rectangle')return<rect x={sh.x} y={sh.y} width={sh.width} height={sh.height} fill={sh.color} stroke={stroke} strokeWidth={sw} rx="5"/>;if(sh.type==='circle')return<ellipse cx={cx} cy={cy} rx={sh.width/2} ry={sh.height/2} fill={sh.color} stroke={stroke} strokeWidth={sw}/>;if(sh.type==='diamond')return<polygon points={`${cx},${sh.y} ${sh.x+sh.width},${cy} ${cx},${sh.y+sh.height} ${sh.x},${cy}`} fill={sh.color} stroke={stroke} strokeWidth={sw}/>;if(sh.type==='triangle')return<polygon points={`${cx},${sh.y} ${sh.x+sh.width},${sh.y+sh.height} ${sh.x},${sh.y+sh.height}`} fill={sh.color} stroke={stroke} strokeWidth={sw}/>;if(sh.type==='text')return<rect x={sh.x} y={sh.y} width={sh.width} height={sh.height} fill="rgba(255,255,255,0.92)" stroke={sel?'#4f46e5':'#cbd5e1'} strokeWidth={sel?2:1} strokeDasharray={sel?undefined:'4 2'} rx="3"/>;return null;};return(<g key={sh.id} style={{cursor:'grab'}}>{shapeEl()}{editText===sh.id?<foreignObject x={sh.x+4} y={sh.y+4} width={sh.width-8} height={sh.height-8}><input xmlns="http://www.w3.org/1999/xhtml" autoFocus value={sh.text} onChange={e=>onUpdateShapes(shapes.map(s=>s.id===sh.id?{...s,text:e.target.value}:s))} onBlur={()=>setEditText(null)} onKeyDown={e=>{if(e.key==='Enter')setEditText(null);e.stopPropagation();}} style={{width:'100%',height:'100%',background:'transparent',border:'none',outline:'none',textAlign:'center',fontSize:11}}/></foreignObject>:sh.text&&<text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontSize="11" fill="#1f2937" style={{pointerEvents:'none',userSelect:'none'}}>{sh.text}</text>}</g>);});const hasSel=selShape||selConn;return(<div><div className="flex flex-wrap items-center gap-1.5 mb-3"><span className="text-sm font-semibold text-gray-700 mr-1">Story Map</span>{[['select','☰ Select']].map(([id,lbl])=>(<button key={id} onClick={()=>{setTool(id);setArrowSrc(null);}} className={`px-2.5 py-1.5 rounded-lg text-xs font-medium ${tool===id?'bg-indigo-600 text-white':'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{lbl}</button>))}<div className="w-px h-5 bg-gray-200 mx-0.5"/><button onClick={()=>addShape('rectangle')} className="px-2.5 py-1.5 bg-blue-100 text-blue-700 rounded-lg text-xs font-medium hover:bg-blue-200">▭ Box</button><button onClick={()=>addShape('circle')} className="px-2.5 py-1.5 bg-pink-100 text-pink-700 rounded-lg text-xs font-medium hover:bg-pink-200">● Circle</button><button onClick={()=>addShape('diamond')} className="px-2.5 py-1.5 bg-green-100 text-green-700 rounded-lg text-xs font-medium hover:bg-green-200">◇ Diamond</button><button onClick={()=>addShape('triangle')} className="px-2.5 py-1.5 bg-yellow-100 text-yellow-700 rounded-lg text-xs font-medium hover:bg-yellow-200">△ Triangle</button><button onClick={()=>addShape('text')} className="px-2.5 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs font-medium hover:bg-gray-200 font-bold">T Text</button><div className="w-px h-5 bg-gray-200 mx-0.5"/>{[['arrow-uni','→ One-way'],['arrow-bi','↔ Two-way']].map(([id,lbl])=>(<button key={id} onClick={()=>{setTool(id);setArrowSrc(null);setSelShape(null);setSelConn(null);}} className={`px-2.5 py-1.5 rounded-lg text-xs font-medium ${tool===id?'bg-indigo-600 text-white':'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{lbl}</button>))}{selShape&&<div className="flex gap-1 items-center bg-gray-50 rounded-lg px-2 py-1 ml-1"><span className="text-xs text-gray-400 mr-1">Color:</span>{COLORS.map(c=>(<button key={c} onClick={()=>onUpdateShapes(shapes.map(s=>s.id===selShape?{...s,color:c}:s))} style={{backgroundColor:c}} className="w-4 h-4 rounded-full border-2 border-white shadow hover:scale-125 transition-transform"/>))}</div>}{hasSel&&<button onClick={delSelected} className="flex items-center gap-1 px-2.5 py-1.5 bg-red-100 text-red-600 rounded-lg text-xs font-medium hover:bg-red-200 ml-auto"><ITrash s={14}/> Delete</button>}</div>{(tool==='arrow-uni'||tool==='arrow-bi')&&<div className="mb-2 px-3 py-2 bg-indigo-50 border border-indigo-200 rounded-lg text-xs text-indigo-700">{arrowSrc?'✅ Source selected — click destination':`👆 Click source for ${tool==='arrow-bi'?'two-way':'one-way'} arrow`}</div>}<div ref={canvasRef} className="relative w-full border-2 border-gray-200 rounded-xl overflow-hidden bg-white" style={{height:'420px',backgroundImage:'radial-gradient(circle,#e5e7eb 1px,transparent 1px)',backgroundSize:'24px 24px'}}><svg ref={svgRef} width="100%" height="100%" style={{cursor:tool==='select'?'default':'crosshair'}} onMouseDown={onSvgMouseDown} onMouseMove={onSvgMouseMove} onMouseUp={onSvgMouseUp} onMouseLeave={onSvgMouseUp} onDoubleClick={onSvgDblClick}><defs><marker id="ae" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#64748b"/></marker><marker id="as" markerWidth="10" markerHeight="7" refX="1" refY="3.5" orient="auto-start-reverse"><polygon points="0 0,10 3.5,0 7" fill="#64748b"/></marker></defs>{renderConns()}{renderShapes()}</svg>{!shapes.length&&<div className="absolute inset-0 flex flex-col items-center justify-center text-gray-300 pointer-events-none select-none"><div className="text-5xl mb-2">⬡</div><p className="text-sm">Add shapes to start mapping</p></div>}</div><p className="text-xs text-gray-400 mt-2">💡 <b>Select</b> to move • <b>Double-click</b> text • Select + <b>Delete</b> to remove • Arrow tools to connect</p></div>);}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// LINKS SECTION
+// ══════════════════════════════════════════════════════════════════════════════
+function LinksSection({links,onUpdate}){const[ed,setEd]=useState(null);const add=()=>{const n={id:Date.now(),title:'',url:''};onUpdate([...links,n]);setEd(n.id);};return(<div className="bg-gray-50 rounded-xl p-4"><div className="flex items-center justify-between mb-3"><h4 className="font-semibold text-gray-700 flex items-center gap-2 text-sm"><ILink s={16}/>Important Links</h4><button onClick={add} className="p-1 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"><IPlus s={14}/></button></div><div className="space-y-1.5 max-h-44 overflow-y-auto">{links.map(l=>(<div key={l.id} className="flex items-center gap-2 p-2 bg-white rounded-lg group">{ed===l.id?(<><input type="text" placeholder="Title" value={l.title} onChange={e=>onUpdate(links.map(x=>x.id===l.id?{...x,title:e.target.value}:x))} className="flex-1 px-2 py-1 border rounded text-xs" autoFocus/><input type="url" placeholder="https://…" value={l.url} onChange={e=>onUpdate(links.map(x=>x.id===l.id?{...x,url:e.target.value}:x))} className="flex-1 px-2 py-1 border rounded text-xs"/><button onClick={()=>setEd(null)} className="p-1 text-green-600"><ITick s={14}/></button></>):(<><a href={l.url} target="_blank" rel="noopener noreferrer" className="flex-1 text-indigo-600 hover:underline text-xs truncate">{l.title||'Untitled'}</a><button onClick={()=>setEd(l.id)} className="opacity-0 group-hover:opacity-100 p-1 text-gray-400"><IPen s={12}/></button><button onClick={()=>onUpdate(links.filter(x=>x.id!==l.id))} className="opacity-0 group-hover:opacity-100 p-1 text-red-400"><ITrash s={12}/></button></>)}</div>))}{!links.length&&<p className="text-xs text-gray-400">No links yet</p>}</div></div>);}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// QUESTIONS SECTION
+// ══════════════════════════════════════════════════════════════════════════════
+function QuestionsSection({questions,onUpdate}){const[ed,setEd]=useState(null);const add=()=>{const n={id:Date.now(),question:'',status:'open'};onUpdate([...questions,n]);setEd(n.id);};return(<div className="bg-orange-50 rounded-xl p-4"><div className="flex items-center justify-between mb-3"><h4 className="font-semibold text-gray-700 flex items-center gap-2 text-sm"><IHelp s={16}/>Open Questions</h4><button onClick={add} className="p-1 bg-orange-600 text-white rounded-lg hover:bg-orange-700"><IPlus s={14}/></button></div><div className="space-y-1.5 max-h-44 overflow-y-auto">{questions.map(q=>(<div key={q.id} className="p-2 bg-white border-l-2 border-orange-400 rounded-lg group">{ed===q.id?(<><textarea placeholder="Question?" value={q.question} onChange={e=>onUpdate(questions.map(x=>x.id===q.id?{...x,question:e.target.value}:x))} className="w-full px-2 py-1 mb-1 border rounded text-xs" rows="2" autoFocus/><div className="flex gap-2"><select value={q.status} onChange={e=>onUpdate(questions.map(x=>x.id===q.id?{...x,status:e.target.value}:x))} className="flex-1 px-2 py-1 border rounded text-xs"><option value="open">Open</option><option value="answered">Answered</option></select><button onClick={()=>setEd(null)} className="px-2 py-1 bg-orange-600 text-white rounded text-xs">Save</button></div></>):(<div className="flex items-start justify-between gap-2"><div><p className="text-xs text-gray-800">{q.question||'No text'}</p><span className={`inline-block mt-1 text-xs px-2 py-0.5 rounded-full ${q.status==='open'?'bg-orange-100 text-orange-700':'bg-green-100 text-green-700'}`}>{q.status==='open'?'Open':'Answered'}</span></div><div className="flex gap-1 opacity-0 group-hover:opacity-100"><button onClick={()=>setEd(q.id)} className="p-1 text-gray-400"><IPen s={12}/></button><button onClick={()=>onUpdate(questions.filter(x=>x.id!==q.id))} className="p-1 text-red-400"><ITrash s={12}/></button></div></div>)}</div>))}{!questions.length&&<p className="text-xs text-gray-400">No questions yet</p>}</div></div>);}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// STORY CARD
+// ══════════════════════════════════════════════════════════════════════════════
+function StoryCard({story,isEditing,onEdit,onSave,onUpdate,onDelete,highlight}){const C={planned:'bg-gray-50 border-gray-200','in-progress':'bg-blue-50 border-blue-200',done:'bg-green-50 border-green-200'};if(isEditing)return(<div className={`p-3 border-2 rounded-xl ${C[story.status]}`}><input type="text" placeholder="Task" value={story.title} onChange={e=>onUpdate({title:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm" autoFocus/><input type="text" placeholder="Owner" value={story.owner} onChange={e=>onUpdate({owner:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm"/><select value={story.status} onChange={e=>onUpdate({status:e.target.value})} className="w-full px-2 py-1 mb-2 border rounded-lg text-sm"><option value="planned">Planned</option><option value="in-progress">In Progress</option><option value="done">Done</option></select><button onClick={onSave} className="w-full py-1.5 bg-indigo-600 text-white rounded-lg text-sm">Save</button></div>);return(<div className={`p-3 border-2 rounded-xl group hover:shadow-sm ${C[story.status]} ${highlight?'ring-2 ring-yellow-400':''}`}><div className="flex items-start justify-between gap-2"><p className="text-sm font-medium text-gray-800 flex-1">{story.title||'Untitled'}</p><div className="flex gap-1 opacity-0 group-hover:opacity-100"><button onClick={onEdit} className="p-1 text-gray-400 hover:text-gray-700"><IPen s={13}/></button><button onClick={onDelete} className="p-1 text-red-300 hover:text-red-600"><ITrash s={13}/></button></div></div>{story.owner&&<div className="flex items-center gap-1 text-xs text-gray-500 mt-1"><IUser s={11}/>{story.owner}</div>}</div>);}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SEARCH BAR & RESULTS
+// ══════════════════════════════════════════════════════════════════════════════
+function SearchBar({query,onChange}){return(<div className="relative flex-1 max-w-md"><ISearch s={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"/><input type="text" value={query} onChange={e=>onChange(e.target.value)} placeholder="Search projects, tasks, owners…" className="w-full pl-9 pr-8 py-2 border rounded-xl text-sm bg-white shadow-sm focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-300"/>{query&&<button onClick={()=>onChange('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"><IX s={15}/></button>}</div>);}
+function SearchResults({projects,query,onGoTo}){if(!query.trim())return null;const q=query.toLowerCase();const results=[];projects.forEach(proj=>{if(proj.name?.toLowerCase().includes(q)||proj.description?.toLowerCase().includes(q))results.push({type:'project',label:proj.name,sub:'Project',projId:proj.id});(proj.stories||[]).forEach(s=>{if(s.title?.toLowerCase().includes(q)||s.owner?.toLowerCase().includes(q))results.push({type:'task',label:s.title||'Untitled',sub:`Task in "${proj.name}" • ${s.owner||'No owner'} • ${statusLabel(s.status)}`,projId:proj.id,storyId:s.id});});(proj.questions||[]).forEach(q2=>{if(q2.question?.toLowerCase().includes(q))results.push({type:'question',label:q2.question,sub:`Question in "${proj.name}"`,projId:proj.id});});(proj.links||[]).forEach(l=>{if(l.title?.toLowerCase().includes(q)||l.url?.toLowerCase().includes(q))results.push({type:'link',label:l.title||l.url,sub:`Link in "${proj.name}"`,projId:proj.id,url:l.url});});(proj.milestones||[]).forEach(m=>{if(m.name?.toLowerCase().includes(q)||m.note?.toLowerCase().includes(q))results.push({type:'milestone',label:m.name||'Milestone',sub:`Timeline in "${proj.name}" • ${m.date||'No date'}`,projId:proj.id});});});const typeIcon={project:'📁',task:'✅',question:'❓',link:'🔗',milestone:'📅'};if(!results.length)return(<div className="mt-2 bg-white border rounded-xl shadow-lg p-4 text-center text-sm text-gray-400">No results for "{query}"</div>);return(<div className="mt-2 bg-white border rounded-xl shadow-lg overflow-hidden max-h-72 overflow-y-auto z-30 relative"><div className="px-4 py-2 bg-gray-50 border-b text-xs font-semibold text-gray-500">{results.length} result{results.length!==1?'s':''} for "{query}"</div>{results.map((r,i)=>(<button key={i} onClick={()=>onGoTo(r)} className="w-full flex items-start gap-3 px-4 py-3 hover:bg-indigo-50 text-left border-b border-gray-50 last:border-b-0"><span className="text-base mt-0.5">{typeIcon[r.type]||'•'}</span><div className="min-w-0"><p className="text-sm font-medium text-gray-800 truncate">{r.label}</p><p className="text-xs text-gray-400 truncate">{r.sub}</p></div></button>))}</div>);}
 
 // ══════════════════════════════════════════════════════════════════════════════
 // MAIN APP
 // ══════════════════════════════════════════════════════════════════════════════
-function App() {
-  const { user, loading: authLoading } = useAuth();
-  const { projects, loading: projectsLoading } = useProjects(user);
-  const [expanded, setExpanded] = useState({});
-  const [editProj, setEditProj] = useState(null);
-  const [editStory, setEditStory] = useState(null);
-  const [saving, setSaving] = useState(false);
-  
-  if (authLoading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-indigo-50 to-blue-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-indigo-600 border-t-transparent mb-4"></div>
-          <p className="text-gray-600">Loading...</p>
-        </div>
-      </div>
-    );
-  }
-  
-  if (!user) {
-    return <LoginScreen />;
-  }
-  
-  const addProject = async () => {
-    const newProj = {
-      id: Date.now(), // Temporary ID
-      name: 'New Project',
-      description: '',
-      stories: [],
-      links: [],
-      questions: [],
-      shapes: [],
-      connections: [],
-      milestones: []
-    };
-    
-    setSaving(true);
-    const docId = await saveProject(newProj, user.uid);
-    setSaving(false);
-    
-    if (docId) {
-      setExpanded(e => ({...e, [docId]: true}));
-    }
-  };
-  
-  const updateProject = async (projectId, updates) => {
-    const proj = projects.find(p => p.id === projectId);
-    if (!proj) return;
-    
-    await saveProject({...proj, ...updates}, user.uid);
-  };
-  
-  const addStory = async (projId, status) => {
-    const proj = projects.find(p => p.id === projId);
-    if (!proj) return;
-    
-    const newStory = {id: Date.now(), title: '', owner: '', status};
-    await saveProject({...proj, stories: [...(proj.stories||[]), newStory]}, user.uid);
-    setEditStory(newStory.id);
-  };
-  
-  const updateStory = async (projId, storyId, updates) => {
-    const proj = projects.find(p => p.id === projId);
-    if (!proj) return;
-    
-    const updatedStories = (proj.stories||[]).map(s => 
-      s.id === storyId ? {...s, ...updates} : s
-    );
-    await saveProject({...proj, stories: updatedStories}, user.uid);
-  };
-  
-  const deleteStory = async (projId, storyId) => {
-    const proj = projects.find(p => p.id === projId);
-    if (!proj) return;
-    
-    const updatedStories = (proj.stories||[]).filter(s => s.id !== storyId);
-    await saveProject({...proj, stories: updatedStories}, user.uid);
-  };
-  
-  return (
-    <>
-      <UserBar user={user} />
-      <div className="min-h-screen bg-gradient-to-br from-indigo-50 to-blue-50 p-6">
-        <div className="max-w-7xl mx-auto">
-          <header className="mb-6">
-            <h1 className="text-4xl font-bold text-gray-800 mb-1">Project Tracker</h1>
-            <p className="text-gray-500 text-sm">
-              <ICloud s={14} className="inline mr-1"/>
-              Cloud-synced • Real-time collaboration
-            </p>
-          </header>
-          
-          {saving && (
-            <div className="mb-4 px-4 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
-              Saving to cloud...
-            </div>
-          )}
-          
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-semibold text-gray-800">
-                Projects <span className="text-base font-normal text-gray-400">({projects.length})</span>
-              </h2>
-              <button 
-                onClick={addProject}
-                disabled={saving}
-                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 shadow-sm disabled:opacity-50"
-              >
-                <IPlus s={18}/> New Project
-              </button>
-            </div>
-            
-            {projectsLoading ? (
-              <div className="bg-white rounded-2xl shadow-md p-12 text-center">
-                <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-indigo-600 border-t-transparent mb-2"></div>
-                <p className="text-gray-400">Loading projects...</p>
-              </div>
-            ) : projects.length === 0 ? (
-              <div className="bg-white rounded-2xl shadow-md p-12 text-center">
-                <div className="text-5xl mb-3">📁</div>
-                <p className="text-gray-400 text-lg mb-4">No projects yet</p>
-                <p className="text-gray-500 text-sm">Click "New Project" to create your first cloud-synced project</p>
-              </div>
-            ) : (
-              projects.map(proj => {
-                const progress = getProgress(proj);
-                const isExp = expanded[proj.id];
-                const planned = (proj.stories||[]).filter(s => s.status === 'planned');
-                const inProg = (proj.stories||[]).filter(s => s.status === 'in-progress');
-                const done = (proj.stories||[]).filter(s => s.status === 'done');
-                
-                return (
-                  <div key={proj.id} className="bg-white rounded-2xl shadow-md overflow-hidden">
-                    {/* Header */}
-                    <div className="p-4 bg-gradient-to-r from-indigo-500 to-purple-600 text-white">
-                      <div className="flex items-center gap-3">
-                        <button 
-                          onClick={() => setExpanded(e => ({...e, [proj.id]: !e[proj.id]}))}
-                          className="hover:bg-white/20 rounded-lg p-1"
-                        >
-                          {isExp ? <IChevD s={20}/> : <IChevR s={20}/>}
-                        </button>
-                        <div className="flex-1 min-w-0">
-                          {editProj === proj.id ? (
-                            <div className="flex items-center gap-2">
-                              <input 
-                                type="text"
-                                defaultValue={proj.name}
-                                onChange={e => updateProject(proj.id, {name: e.target.value})}
-                                onKeyDown={e => {if(e.key==='Enter') setEditProj(null)}}
-                                className="flex-1 px-3 py-1 rounded-lg text-gray-800"
-                                autoFocus
-                              />
-                              <button onClick={() => setEditProj(null)} className="p-1 hover:bg-white/20 rounded-lg">
-                                <ITick s={18}/>
-                              </button>
-                            </div>
-                          ) : (
-                            <h3 className="text-xl font-semibold truncate">{proj.name}</h3>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <div className="text-right">
-                            <div className="text-2xl font-bold">{progress}%</div>
-                            <div className="text-xs opacity-80">{done.length}/{(proj.stories||[]).length} done</div>
-                          </div>
-                          <button onClick={() => setEditProj(proj.id)} className="p-2 hover:bg-white/20 rounded-lg">
-                            <IPen s={16}/>
-                          </button>
-                          <button 
-                            onClick={() => {
-                              if(confirm('Delete this project?')) deleteProject(proj.id);
-                            }}
-                            className="p-2 hover:bg-white/20 rounded-lg"
-                          >
-                            <ITrash s={16}/>
-                          </button>
-                        </div>
-                      </div>
-                      <div className="mt-3 bg-white/20 rounded-full h-2">
-                        <div className="bg-white h-full rounded-full transition-all" style={{width: `${progress}%`}}/>
-                      </div>
-                    </div>
-                    
-                    {isExp && (
-                      <div className="p-6">
-                        <h4 className="font-semibold text-gray-700 mb-4">Task Board</h4>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                          {[
-                            ['planned', 'Planned', 'bg-gray-200', planned],
-                            ['in-progress', 'In Progress', 'bg-blue-200', inProg],
-                            ['done', 'Done', 'bg-green-200', done]
-                          ].map(([status, label, badge, list]) => (
-                            <div key={status}>
-                              <div className="flex items-center justify-between mb-3">
-                                <h5 className="font-semibold text-gray-700 flex items-center gap-2 text-sm">
-                                  {label}
-                                  <span className={`text-xs ${badge} px-2 py-0.5 rounded-full`}>{list.length}</span>
-                                </h5>
-                                <button 
-                                  onClick={() => addStory(proj.id, status)}
-                                  className="text-gray-400 hover:text-gray-700"
-                                >
-                                  <IPlus s={17}/>
-                                </button>
-                              </div>
-                              <div className="space-y-2">
-                                {list.map(s => (
-                                  <StoryCard
-                                    key={s.id}
-                                    story={s}
-                                    isEditing={editStory === s.id}
-                                    onEdit={() => setEditStory(s.id)}
-                                    onSave={() => setEditStory(null)}
-                                    onUpdate={u => updateStory(proj.id, s.id, u)}
-                                    onDelete={() => deleteStory(proj.id, s.id)}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
+function App(){const{user,loading:authLoading}=useAuth();const{projects,loading:projLoading}=useProjects(user);const[expanded,setExpanded]=useState({});const[editProj,setEditProj]=useState(null);const[editDesc,setEditDesc]=useState(null);const[editStory,setEditStory]=useState(null);const[query,setQuery]=useState('');const[saving,setSaving]=useState(false);const canvasRefs=useRef({});const projRefs=useRef({});if(authLoading)return(<div className="min-h-screen bg-gradient-to-br from-indigo-50 to-blue-50 flex items-center justify-center"><div className="text-center"><div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-indigo-600 border-t-transparent mb-4"></div><p className="text-gray-600">Loading...</p></div></div>);if(!user)return<LoginScreen/>;const addProject=async()=>{setSaving(true);const docId=await saveProject({id:Date.now(),name:'New Project',description:'',stories:[],links:[],questions:[],shapes:[],connections:[],milestones:[]},user.uid);setSaving(false);if(docId)setExpanded(e=>({...e,[docId]:true}));};const upd=async(id,u)=>{const p=projects.find(p=>p.id===id);if(p)await saveProject({...p,...u},user.uid);};const addStory=async(pid,status)=>{const p=projects.find(p=>p.id===pid);if(!p)return;const s={id:Date.now(),title:'',owner:'',status};await saveProject({...p,stories:[...(p.stories||[]),s]},user.uid);setEditStory(s.id);};const updStory=async(pid,sid,u)=>{const p=projects.find(p=>p.id===pid);if(!p)return;await saveProject({...p,stories:(p.stories||[]).map(s=>s.id===sid?{...s,...u}:s)},user.uid);};const delStory=async(pid,sid)=>{const p=projects.find(p=>p.id===pid);if(!p)return;await saveProject({...p,stories:(p.stories||[]).filter(s=>s.id!==sid)},user.uid);};const goTo=result=>{setQuery('');setExpanded(e=>({...e,[result.projId]:true}));setTimeout(()=>{const el=projRefs.current[result.projId];if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},100);};const matchesQuery=text=>query.trim()&&text?.toLowerCase().includes(query.toLowerCase());return(<><UserBar user={user}/><div className="min-h-screen bg-gradient-to-br from-indigo-50 to-blue-50 p-6"><div className="max-w-7xl mx-auto"><header className="mb-5"><h1 className="text-4xl font-bold text-gray-800 mb-1">Project Tracker</h1><p className="text-gray-500 text-sm"><ICloud s={14} className="inline mr-1"/>Cloud-synced • Real-time collaboration</p></header>{saving&&<div className="mb-4 px-4 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">Saving to cloud...</div>}<div className="mb-5"><div className="flex items-center gap-3"><SearchBar query={query} onChange={setQuery}/>{query&&<span className="text-xs text-gray-400">Press Esc or ✕</span>}</div><SearchResults projects={projects} query={query} onGoTo={goTo}/></div><div className="space-y-4"><div className="flex items-center justify-between"><h2 className="text-2xl font-semibold text-gray-800">Projects <span className="text-base font-normal text-gray-400">({projects.length})</span></h2><button onClick={addProject} disabled={saving} className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 shadow-sm disabled:opacity-50"><IPlus s={18}/> New Project</button></div>{projLoading?(<div className="bg-white rounded-2xl shadow-md p-12 text-center"><div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-indigo-600 border-t-transparent mb-2"></div><p className="text-gray-400">Loading...</p></div>):projects.length===0?(<div className="bg-white rounded-2xl shadow-md p-12 text-center"><div className="text-5xl mb-3">📁</div><p className="text-gray-400 text-lg mb-4">No projects yet</p><p className="text-gray-500 text-sm">Click "New Project" to create your first cloud-synced project</p></div>):(projects.map(proj=>{const progress=getProgress(proj),isExp=expanded[proj.id],planned=(proj.stories||[]).filter(s=>s.status==='planned'),inProg=(proj.stories||[]).filter(s=>s.status==='in-progress'),done=(proj.stories||[]).filter(s=>s.status==='done');if(!canvasRefs.current[proj.id])canvasRefs.current[proj.id]=React.createRef();const projMatch=matchesQuery(proj.name)||matchesQuery(proj.description);return(<div key={proj.id} ref={el=>projRefs.current[proj.id]=el} className={`bg-white rounded-2xl shadow-md overflow-hidden ${projMatch?'ring-2 ring-yellow-400':''}`}><div className="p-4 bg-gradient-to-r from-indigo-500 to-purple-600 text-white"><div className="flex items-center gap-3"><button onClick={()=>setExpanded(e=>({...e,[proj.id]:!e[proj.id]}))} className="hover:bg-white/20 rounded-lg p-1">{isExp?<IChevD s={20}/>:<IChevR s={20}/>}</button><div className="flex-1 min-w-0">{editProj===proj.id?(<div className="flex items-center gap-2"><input type="text" defaultValue={proj.name} onChange={e=>upd(proj.id,{name:e.target.value})} onKeyDown={e=>{if(e.key==='Enter')setEditProj(null)}} className="flex-1 px-3 py-1 rounded-lg text-gray-800" autoFocus/><button onClick={()=>setEditProj(null)} className="p-1 hover:bg-white/20 rounded-lg"><ITick s={18}/></button></div>):(<h3 className="text-xl font-semibold truncate">{proj.name}</h3>)}{proj.description&&!isExp&&<p className="text-xs opacity-80 truncate mt-0.5">{proj.description}</p>}</div><div className="flex items-center gap-3 shrink-0"><div className="text-right"><div className="text-2xl font-bold">{progress}%</div><div className="text-xs opacity-80">{done.length}/{(proj.stories||[]).length} done</div></div><ExportButtons proj={proj} canvasRef={canvasRefs.current[proj.id]}/><button onClick={()=>setEditProj(proj.id)} className="p-2 hover:bg-white/20 rounded-lg"><IPen s={16}/></button><button onClick={()=>{if(confirm('Delete?'))deleteProject(proj.id);}} className="p-2 hover:bg-white/20 rounded-lg"><ITrash s={16}/></button></div></div><div className="mt-3 bg-white/20 rounded-full h-2"><div className="bg-white h-full rounded-full transition-all" style={{width:`${progress}%`}}/></div></div>{isExp&&<div className="p-6 space-y-6"><div className="pb-5 border-b"><div className="flex items-center justify-between mb-2"><h4 className="font-semibold text-gray-700 flex items-center gap-2 text-sm"><IDoc s={16}/>Description</h4>{editDesc!==proj.id&&<button onClick={()=>setEditDesc(proj.id)} className="text-xs text-indigo-600 hover:underline">{proj.description?'Edit':'Add'}</button>}</div>{editDesc===proj.id?<div><textarea value={proj.description||''} onChange={e=>upd(proj.id,{description:e.target.value})} className="w-full px-3 py-2 border rounded-xl text-sm" rows="3" placeholder="Goals, scope…" autoFocus/><button onClick={()=>setEditDesc(null)} className="mt-2 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs">Save</button></div>:<p className="text-sm text-gray-500">{proj.description||'No description yet.'}</p>}</div><div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pb-5 border-b"><LinksSection links={proj.links||[]} onUpdate={v=>upd(proj.id,{links:v})}/><QuestionsSection questions={proj.questions||[]} onUpdate={v=>upd(proj.id,{questions:v})}/></div><div className="pb-5 border-b"><TimelineSection milestones={proj.milestones||[]} onUpdate={v=>upd(proj.id,{milestones:v})}/></div><div className="pb-5 border-b"><StoryMappingCanvas shapes={proj.shapes||[]} connections={proj.connections||[]} onUpdateShapes={v=>upd(proj.id,{shapes:v})} onUpdateConnections={v=>upd(proj.id,{connections:v})} canvasRef={canvasRefs.current[proj.id]}/></div><div><h4 className="font-semibold text-gray-700 mb-4">Task Board</h4><div className="grid grid-cols-1 md:grid-cols-3 gap-5">{[['planned','Planned','bg-gray-200',planned],['in-progress','In Progress','bg-blue-200',inProg],['done','Done','bg-green-200',done]].map(([st,lbl,badge,list])=>(<div key={st}><div className="flex items-center justify-between mb-3"><h5 className="font-semibold text-gray-700 flex items-center gap-2 text-sm">{lbl}<span className={`text-xs ${badge} px-2 py-0.5 rounded-full`}>{list.length}</span></h5><button onClick={()=>addStory(proj.id,st)} className="text-gray-400 hover:text-gray-700"><IPlus s={17}/></button></div><div className="space-y-2">{list.map(s=><StoryCard key={s.id} story={s} isEditing={editStory===s.id} onEdit={()=>setEditStory(s.id)} onSave={()=>setEditStory(null)} onUpdate={u=>updStory(proj.id,s.id,u)} onDelete={()=>delStory(proj.id,s.id)} highlight={matchesQuery(s.title)||matchesQuery(s.owner)}/>)}</div></div>))}</div></div></div>}</div>);}))}</div></div></div></>);}
 
-ReactDOM.render(<App/>, document.getElementById('root'));
+ReactDOM.render(<App/>,document.getElementById('root'));
 </script>
 </body>
 </html>
